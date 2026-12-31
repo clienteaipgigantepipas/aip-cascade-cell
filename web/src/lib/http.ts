@@ -64,11 +64,33 @@ export async function erroDaResposta(resp: Response, etapa: Etapa): Promise<Erro
   return new ErroSync(msg, resp.status, etapa, classificar(resp.status, etapa), erros);
 }
 
-/** fetch that turns a network failure into a transient ErroSync. */
-export async function buscar(url: string, init: RequestInit, etapa: Etapa): Promise<Response> {
+/** A request with no answer by then is aborted: a stalled mobile connection must not freeze the queue. */
+export const TIMEOUT_MS = 60_000;
+
+export function erroTempoEsgotado(etapa: Etapa, ms = TIMEOUT_MS): ErroSync {
+  return new ErroSync(`Tempo esgotado ao ${ROTULO[etapa]} (sem resposta em ${Math.round(ms / 1000)} s).`, 0, etapa, "transitoria");
+}
+
+/** Rejects with a transient timeout error if `p` does not settle within `ms`. */
+export function comPrazo<T>(p: Promise<T>, etapa: Etapa, ms = TIMEOUT_MS, aoEsgotar?: () => void): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const prazo = new Promise<never>((_, falha) => {
+    timer = setTimeout(() => {
+      aoEsgotar?.();
+      falha(erroTempoEsgotado(etapa, ms));
+    }, ms);
+  });
+  return Promise.race([p, prazo]).finally(() => clearTimeout(timer));
+}
+
+/** fetch with a timeout that turns a network failure into a transient ErroSync. */
+export async function buscar(url: string, init: RequestInit, etapa: Etapa, ms = TIMEOUT_MS): Promise<Response> {
+  const controle = new AbortController();
+  init.signal?.addEventListener("abort", () => controle.abort(init.signal?.reason));
   try {
-    return await fetch(url, init);
+    return await comPrazo(fetch(url, { ...init, signal: controle.signal }), etapa, ms, () => controle.abort());
   } catch (e) {
+    if (e instanceof ErroSync) throw e;
     const motivo = e instanceof Error ? e.message : String(e);
     throw new ErroSync(`Sem conexão ao ${ROTULO[etapa]}: ${motivo}`, 0, etapa, "transitoria");
   }

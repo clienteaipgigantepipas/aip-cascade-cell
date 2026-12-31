@@ -1,7 +1,7 @@
 // Label/QR from the qr-service (Pillow). The 1st photo goes as a file, so the
 // service never downloads anything for the PWA (no SSRF surface).
 import { qrUrl } from "./config";
-import { ErroSync, buscar, cabecalhoAuth, erroDaResposta } from "./http";
+import { ErroSync, buscar, cabecalhoAuth, comPrazo, erroDaResposta } from "./http";
 import { ehPng } from "./imagem";
 
 export type ModoQR = "label" | "qr_only";
@@ -34,7 +34,7 @@ export const gerarEtiqueta: GeradorQR = async (p, token) => {
   form.append("ecc", "H");
   const r = await buscar(qrUrl("/qr/generate"), { method: "POST", headers: cabecalhoAuth(token), body: form }, "qr");
   if (!r.ok) throw await erroDaResposta(r, "qr");
-  const png = await r.blob();
+  const png = await comPrazo(r.blob(), "qr");
   if (!(await ehPng(png))) throw new ErroSync("O qr-service não devolveu um PNG.", 0, "qr", "transitoria");
   return png.type === "image/png" ? png : new Blob([png], { type: "image/png" });
 };

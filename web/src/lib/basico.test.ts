@@ -124,4 +124,22 @@ describe("http", () => {
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue("texto"));
     expect(await buscar("/x", {}, "qr").catch((x: unknown) => (x as Error).message)).toContain("texto");
   });
+
+  it("buscar aborta pedido sem resposta (a fila não trava)", async () => {
+    // Arrange
+    let sinal: AbortSignal | undefined;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((_: string, init: RequestInit) => {
+        sinal = init.signal ?? undefined;
+        return new Promise<Response>(() => undefined);
+      }),
+    );
+    // Act
+    const e = await buscar("/x", {}, "qr", 20).catch((x: unknown) => x);
+    // Assert
+    expect(e).toMatchObject({ status: 0, tipo: "transitoria", etapa: "qr" });
+    expect((e as Error).message).toContain("Tempo esgotado");
+    expect(sinal?.aborted).toBe(true);
+  });
 });

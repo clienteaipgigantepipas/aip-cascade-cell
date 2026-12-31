@@ -78,7 +78,11 @@ export default function PainelFila({ itens, online, aoSincronizar }: Props) {
                   {abaDe(i.rascunho.categoria)} · {i.rascunho.sku} · {hora(i.criadoEm)}
                   {i.tentativas > 0 && ` · ${i.tentativas} tentativa${i.tentativas > 1 ? "s" : ""}`}
                 </p>
-                {i.ultimoErro && i.status !== "PENDING" && <p className="mt-1 text-xs text-rose-700">{i.ultimoErro}</p>}
+                {i.ultimoErro && (
+                  <p className={`mt-1 text-xs ${i.status === "PENDING" ? "text-amber-700" : "text-rose-700"}`}>
+                    {i.status === "PENDING" ? `Última falha: ${i.ultimoErro}` : i.ultimoErro}
+                  </p>
+                )}
                 {i.errosCampos && i.errosCampos.length > 0 && (
                   <ul className="mt-1 text-xs text-rose-700">
                     {i.errosCampos.map((e) => (

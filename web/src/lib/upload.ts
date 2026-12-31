@@ -5,7 +5,10 @@ import { BlobError, upload as enviarUpstash } from "@upstash/blob/browser";
 import { apiUrl, provedorUpload } from "./config";
 import { LIMITES, PREFIXO_BLOB } from "./contracts/catalogo";
 import { urlBlobValida } from "./contracts/texto";
-import { ErroSync, buscar, cabecalhoAuth, classificar, erroDaResposta } from "./http";
+import { ErroSync, buscar, cabecalhoAuth, classificar, comPrazo, erroDaResposta } from "./http";
+
+/** A 2 MiB photo on a slow mobile link needs more than an API call. */
+export const TIMEOUT_UPLOAD_MS = 120_000;
 
 export type Uploader = (arquivo: Blob, nome: string, token: string) => Promise<string>;
 
@@ -36,7 +39,7 @@ export const uploadPresign: Uploader = async (arquivo, nome, token) => {
   if (!r.ok) throw await erroDaResposta(r, "presign");
   const dados = (await r.json()) as { url?: unknown; publicUrl?: unknown };
   if (typeof dados.url !== "string" || !urlPublicaValida(dados.publicUrl)) throw respostaInvalida("presign");
-  const put = await buscar(dados.url, { method: "PUT", headers: { "Content-Type": tipo }, body: arquivo }, "upload");
+  const put = await buscar(dados.url, { method: "PUT", headers: { "Content-Type": tipo }, body: arquivo }, "upload", TIMEOUT_UPLOAD_MS);
   if (!put.ok) throw await erroDaResposta(put, "upload");
   return dados.publicUrl;
 };
@@ -45,11 +48,16 @@ export const uploadUpstash: Uploader = async (arquivo, nome, token) => {
   const file = new File([arquivo], nome, { type: arquivo.type || "image/jpeg" });
   let resultado;
   try {
-    resultado = await enviarUpstash(file, {
-      route: "/api/upload",
-      headers: async (): Promise<Record<string, string>> => ({ authorization: `Bearer ${token}` }),
-    }).done;
+    resultado = await comPrazo(
+      enviarUpstash(file, {
+        route: "/api/upload",
+        headers: async (): Promise<Record<string, string>> => ({ authorization: `Bearer ${token}` }),
+      }).done,
+      "upload",
+      TIMEOUT_UPLOAD_MS,
+    );
   } catch (e) {
+    if (e instanceof ErroSync) throw e;
     if (BlobError.is(e)) {
       throw new ErroSync(`Falha ao enviar a foto (HTTP ${e.status})`, e.status, "upload", classificar(e.status, "upload"));
     }

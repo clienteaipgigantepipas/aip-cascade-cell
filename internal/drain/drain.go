@@ -162,6 +162,11 @@ func (d *Drenador) RodarUmaVez(ctx context.Context) (Resultado, error) {
 		return res, nil
 	}
 
+	// One full read per tab per batch (microbatch): later events of the same
+	// tab reuse it, updated in memory after each write. Safe because the write
+	// lease is held and EscreverLinha re-checks the target row is empty; any
+	// error drops the cached tab so the next event reads it fresh.
+	abas := map[string][][]string{}
 	for i, e := range eventos {
 		if ctx.Err() != nil {
 			for _, resto := range eventos[i:] {
@@ -176,7 +181,10 @@ func (d *Drenador) RodarUmaVez(ctx context.Context) (Resultado, error) {
 			}
 			break
 		}
-		jaExistia, err := d.processar(ctx, modo, planilha, e)
+		jaExistia, err := d.processar(ctx, modo, planilha, e, abas)
+		if err != nil {
+			delete(abas, e.Aba)
+		}
 		switch {
 		case err == nil && jaExistia:
 			res.JaExistiam++
@@ -191,7 +199,7 @@ func (d *Drenador) RodarUmaVez(ctx context.Context) (Resultado, error) {
 	return res, nil
 }
 
-func (d *Drenador) processar(ctx context.Context, modo string, p sheets.Planilha, e repository.Evento) (bool, error) {
+func (d *Drenador) processar(ctx context.Context, modo string, p sheets.Planilha, e repository.Evento, abas map[string][][]string) (bool, error) {
 	var c domain.Captura
 	if err := json.Unmarshal(e.Payload, &c); err != nil {
 		return false, permanente("payload da captura ilegivel: %v", err)
@@ -203,9 +211,13 @@ func (d *Drenador) processar(ctx context.Context, modo string, p sheets.Planilha
 	if c.Aba() != e.Aba {
 		return false, permanente("aba do evento %q difere da categoria %q", e.Aba, c.Categoria)
 	}
-	valores, err := p.LerTudo(ctx, e.Aba, layout.Largura())
-	if err != nil {
-		return false, err
+	valores, lida := abas[e.Aba]
+	if !lida {
+		var err error
+		if valores, err = p.LerTudo(ctx, e.Aba, layout.Largura()); err != nil {
+			return false, err
+		}
+		abas[e.Aba] = valores
 	}
 	if linha, achou := sheets.AcharFoto1(valores, c.FotoPrincipal()); achou {
 		return true, d.repo.MarcarProcessado(ctx, e, repository.AlvoAuditoria{
@@ -223,6 +235,7 @@ func (d *Drenador) processar(ctx context.Context, modo string, p sheets.Planilha
 	if err := p.EscreverLinha(ctx, e.Aba, linha, dados); err != nil {
 		return false, err
 	}
+	abas[e.Aba] = comLinha(valores, linha, dados)
 	if err := d.repo.MarcarProcessado(ctx, e, repository.AlvoAuditoria{
 		Modo: modo, Aba: e.Aba, Linha: linha, Valores: dados,
 	}); err != nil {
@@ -257,4 +270,14 @@ func (d *Drenador) adiar(ctx context.Context, res *Resultado, e repository.Event
 		return
 	}
 	res.Adiados++
+}
+
+// comLinha returns the tab values with row `linha` (1-based) set to dados,
+// growing the slice with empty rows when needed.
+func comLinha(valores [][]string, linha int, dados []string) [][]string {
+	for len(valores) < linha {
+		valores = append(valores, nil)
+	}
+	valores[linha-1] = append([]string(nil), dados...)
+	return valores
 }

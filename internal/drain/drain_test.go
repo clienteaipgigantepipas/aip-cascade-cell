@@ -74,9 +74,11 @@ type planilhaFake struct {
 	errLer      error
 	errEscrever error
 	escritas    int
+	leituras    int
 }
 
 func (p *planilhaFake) LerTudo(_ context.Context, aba string, _ int) ([][]string, error) {
+	p.leituras++
 	if p.errLer != nil {
 		return nil, p.errLer
 	}
@@ -153,6 +155,37 @@ func TestRodarUmaVez_EscreveNaProximaLinhaEAudita(t *testing.T) {
 	}
 	if r.processados["1"].Modo != "google" || len(r.processados["1"].Valores) != 14 {
 		t.Errorf("auditoria = %+v", r.processados["1"])
+	}
+}
+
+func TestRodarUmaVez_LeAAbaUmaVezPorLote(t *testing.T) {
+	// Arrange: 3 events of the same tab, the 3rd repeats the 1st photo
+	p := planilhaComCabecalho()
+	r := novoRepoFake(evento("1", "https://f/captures/1.jpg"), evento("2", "https://f/captures/2.jpg"), evento("3", "https://f/captures/1.jpg"))
+	// Act
+	res, err := drenador(r, p).RodarUmaVez(context.Background())
+	// Assert
+	if err != nil || res.Processados != 2 || res.JaExistiam != 1 {
+		t.Fatalf("%+v %v", res, err)
+	}
+	if p.leituras != 1 || p.escritas != 2 {
+		t.Errorf("leituras=%d escritas=%d", p.leituras, p.escritas)
+	}
+	if r.processados["2"].Linha != 3 || r.processados["3"].Linha != 2 {
+		t.Errorf("linhas: %d %d", r.processados["2"].Linha, r.processados["3"].Linha)
+	}
+}
+
+func TestRodarUmaVez_FalhaDeEscritaReleAAba(t *testing.T) {
+	// Arrange
+	p := planilhaComCabecalho()
+	p.errEscrever = errors.New("linha ocupada")
+	r := novoRepoFake(evento("1", "https://f/captures/1.jpg"), evento("2", "https://f/captures/2.jpg"))
+	// Act
+	res, _ := drenador(r, p).RodarUmaVez(context.Background())
+	// Assert
+	if res.Falhas != 2 || p.leituras != 2 {
+		t.Errorf("%+v leituras=%d", res, p.leituras)
 	}
 }
 

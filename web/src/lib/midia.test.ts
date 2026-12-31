@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { BYTES_PNG, jpeg, json, png, respostaPng, rotear } from "@/test/util";
 
-import { ehJpeg, ehPng, FotoInvalida, MAX_BYTES, novasDimensoes, prepararFoto, type Codificador } from "./imagem";
+import { codificadorNavegador, ehJpeg, ehPng, FotoInvalida, MAX_BYTES, novasDimensoes, prepararFoto, type Codificador } from "./imagem";
 import { gerarEtiqueta } from "./qr";
 import { uploadPresign, uploadUpstash, uploaderPadrao, urlPublicaValida } from "./upload";
 
@@ -84,6 +84,23 @@ describe("imagem", () => {
     expect(novasDimensoes({ largura: 100, altura: 50 })).toEqual({ largura: 100, altura: 50 });
     expect(novasDimensoes({ largura: 1000, altura: 4000 }, 2000)).toEqual({ largura: 500, altura: 2000 });
     expect(novasDimensoes({ largura: 1, altura: 10000 }, 100)).toEqual({ largura: 1, altura: 100 });
+  });
+});
+
+describe("codificadorNavegador", () => {
+  it("cai para createImageBitmap sem opções quando o navegador recusa imageOrientation", async () => {
+    // Arrange
+    const close = vi.fn();
+    const cib = vi.fn().mockRejectedValueOnce(new TypeError("opção não suportada")).mockResolvedValue({ width: 4000, height: 3000, close });
+    vi.stubGlobal("createImageBitmap", cib);
+    // Act
+    const d = await codificadorNavegador.medir(jpeg());
+    // Assert
+    expect(d).toEqual({ largura: 4000, altura: 3000 });
+    expect(cib).toHaveBeenCalledTimes(2);
+    expect(cib.mock.calls[1]).toHaveLength(1);
+    expect(close).toHaveBeenCalled();
+    vi.unstubAllGlobals();
   });
 });
 

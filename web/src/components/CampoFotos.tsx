@@ -58,7 +58,11 @@ export default function CampoFotos({ fotos, aoMudar, erro, codificador, idCamera
         novas.push(await prepararFoto(f, codificador));
       }
     } catch (e) {
-      setProblema(e instanceof FotoInvalida ? e.message : "Não foi possível ler a foto.");
+      if (e instanceof FotoInvalida) setProblema(e.message);
+      else {
+        const detalhe = e instanceof Error && e.message ? ` Detalhe: ${e.message}` : "";
+        setProblema(`Não foi possível ler a foto. Tente "Escolher arquivo" ou outro navegador (Chrome).${detalhe}`);
+      }
     } finally {
       setProcessando(false);
       if (novas.length > 0) aoMudar([...fotos, ...novas]);

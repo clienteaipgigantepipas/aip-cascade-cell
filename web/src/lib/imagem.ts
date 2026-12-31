@@ -43,23 +43,68 @@ export function novasDimensoes(d: Dimensoes, maxLado = MAX_LADO): Dimensoes {
   return { largura: Math.max(1, Math.round(d.largura * f)), altura: Math.max(1, Math.round(d.altura * f)) };
 }
 
+type Desenhavel = { fonte: CanvasImageSource; largura: number; altura: number; liberar: () => void };
+
+/** <img> decode: browsers apply the EXIF rotation themselves (image-orientation: from-image). */
+function carregarImg(b: Blob): Promise<Desenhavel> {
+  const url = URL.createObjectURL(b);
+  return new Promise((ok, falha) => {
+    const img = new Image();
+    img.onload = () => ok({ fonte: img, largura: img.naturalWidth, altura: img.naturalHeight, liberar: () => URL.revokeObjectURL(url) });
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      falha(new Error("o navegador não decodificou a imagem"));
+    };
+    img.src = url;
+  });
+}
+
+/**
+ * Decodes for drawing. createImageBitmap with EXIF rotation first; some phone
+ * browsers reject that option or createImageBitmap itself, so fall back to the
+ * plain call and then to an <img>.
+ */
+async function decodificar(b: Blob): Promise<Desenhavel> {
+  const tentativas: (() => Promise<Desenhavel>)[] = [];
+  if (typeof createImageBitmap === "function") {
+    const deBitmap = (bmp: ImageBitmap): Desenhavel => ({ fonte: bmp, largura: bmp.width, altura: bmp.height, liberar: () => bmp.close() });
+    tentativas.push(async () => deBitmap(await createImageBitmap(b, { imageOrientation: "from-image" })));
+    tentativas.push(async () => deBitmap(await createImageBitmap(b)));
+  }
+  tentativas.push(() => carregarImg(b));
+  let ultimo: unknown;
+  for (const t of tentativas) {
+    try {
+      return await t();
+    } catch (e) {
+      ultimo = e;
+    }
+  }
+  throw ultimo instanceof Error ? ultimo : new Error(String(ultimo));
+}
+
 export const codificadorNavegador: Codificador = {
   async medir(b) {
-    const bmp = await createImageBitmap(b);
-    const d = { largura: bmp.width, altura: bmp.height };
-    bmp.close();
+    const img = await decodificar(b);
+    const d = { largura: img.largura, altura: img.altura };
+    img.liberar();
     return d;
   },
   async reduzir(b, d, qualidade) {
-    // imageOrientation: from-image applies the EXIF rotation of phone photos.
-    const bmp = await createImageBitmap(b, { imageOrientation: "from-image" });
+    const img = await decodificar(b);
     const canvas = document.createElement("canvas");
     canvas.width = d.largura;
     canvas.height = d.altura;
     const ctx = canvas.getContext("2d");
-    if (!ctx) throw new FotoInvalida("Este navegador não consegue processar a foto.");
-    ctx.drawImage(bmp, 0, 0, d.largura, d.altura);
-    bmp.close();
+    if (!ctx) {
+      img.liberar();
+      throw new FotoInvalida("Este navegador não consegue processar a foto (sem canvas 2D).");
+    }
+    try {
+      ctx.drawImage(img.fonte, 0, 0, d.largura, d.altura);
+    } finally {
+      img.liberar();
+    }
     return new Promise<Blob>((ok, falha) =>
       canvas.toBlob((r) => (r ? ok(r) : falha(new FotoInvalida("Não foi possível comprimir a foto."))), "image/jpeg", qualidade),
     );

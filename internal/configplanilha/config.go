@@ -64,6 +64,10 @@ func Cifrar(segredo []byte, c Google) ([]byte, error) {
 	return gcm.Seal(nonce, nonce, texto, []byte(c.SpreadsheetID)), nil
 }
 
+// ErrChaveErrada means the stored configuration was encrypted with another
+// JWT_SECRET: it cannot be opened with the current one.
+var ErrChaveErrada = errors.New("nao foi possivel decifrar a configuracao do Google Sheets (JWT_SECRET mudou?)")
+
 // Decifrar opens a stored configuration.
 func Decifrar(segredo, cifrado []byte, spreadsheetID string, versao int) (Google, error) {
 	if versao != VersaoChave {
@@ -79,7 +83,7 @@ func Decifrar(segredo, cifrado []byte, spreadsheetID string, versao int) (Google
 	nonce, corpo := cifrado[:gcm.NonceSize()], cifrado[gcm.NonceSize():]
 	texto, err := gcm.Open(nil, nonce, corpo, []byte(spreadsheetID))
 	if err != nil {
-		return Google{}, errors.New("nao foi possivel decifrar a configuracao do Google Sheets (JWT_SECRET mudou?)")
+		return Google{}, ErrChaveErrada
 	}
 	var c Google
 	if err := json.Unmarshal(texto, &c); err != nil {

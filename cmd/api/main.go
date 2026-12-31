@@ -153,7 +153,9 @@ func montar(ctx context.Context, c configAPI, pool *pgxpool.Pool, verificar gate
 
 // importarGoogleDoAmbiente stores GOOGLE_SPREADSHEET_ID + GOOGLE_SA_JSON_B64
 // (checked and encrypted) when the database has no Google config yet, as the
-// AIP-CASCADE API does. After that the database row is the source of truth.
+// AIP-CASCADE API does. After that the database row is the source of truth,
+// except when it can no longer be decrypted (JWT_SECRET was changed): then the
+// environment replaces it, or the worker would postpone every capture forever.
 func importarGoogleDoAmbiente(ctx context.Context, c configAPI, repo *repository.Repositorio, verificar gateway.VerificarGoogle) error {
 	if c.GoogleID == "" {
 		return nil
@@ -163,9 +165,28 @@ func importarGoogleDoAmbiente(ctx context.Context, c configAPI, repo *repository
 		return err
 	}
 	if atual.Existe {
-		slog.Info("google_config_do_banco", "motivo", "GOOGLE_* do ambiente ignorados: o banco ja tem configuracao")
+		if !atual.Habilitado || !configIlegivel(c.SegredoJWT, atual) {
+			slog.Info("google_config_do_banco", "motivo", "GOOGLE_* do ambiente ignorados: o banco ja tem configuracao")
+			return nil
+		}
+		slog.Warn("google_config_ilegivel", "acao", "reimportando GOOGLE_* do ambiente (JWT_SECRET mudou)")
+		if err := gravarGoogleDoAmbiente(ctx, c, repo, verificar); err != nil {
+			// Do not take the API down: captures keep queuing and an admin can
+			// save the config again in the panel.
+			slog.Error("google_config_reimportar", "erro", err)
+		}
 		return nil
 	}
+	return gravarGoogleDoAmbiente(ctx, c, repo, verificar)
+}
+
+// configIlegivel reports whether the stored config was encrypted with another JWT_SECRET.
+func configIlegivel(segredo []byte, atual repository.ConfigGoogle) bool {
+	_, err := configplanilha.Decifrar(segredo, atual.Cifrado, atual.SpreadsheetID, atual.VersaoChave)
+	return errors.Is(err, configplanilha.ErrChaveErrada)
+}
+
+func gravarGoogleDoAmbiente(ctx context.Context, c configAPI, repo *repository.Repositorio, verificar gateway.VerificarGoogle) error {
 	cfg := configplanilha.Google{SpreadsheetID: c.GoogleID, CredenciaisJSON: string(c.GoogleCredJSON)}
 	if err := configplanilha.Validar(cfg); err != nil {
 		return err

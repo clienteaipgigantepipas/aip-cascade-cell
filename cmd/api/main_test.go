@@ -219,6 +219,42 @@ func TestImportarGoogleDoAmbiente(t *testing.T) {
 	}
 }
 
+func TestImportarGoogleDoAmbiente_ConfigDeOutroSegredoEReimportada(t *testing.T) {
+	// Arrange: the stored config was encrypted with an old JWT_SECRET
+	ctx := context.Background()
+	url := testdb.URL(t)
+	pool, err := app.AbrirPool(ctx, url, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	c, _ := lerConfig(env(map[string]string{"DATABASE_URL": url, "GOOGLE_SPREADSHEET_ID": "planilha-123",
+		"GOOGLE_SA_JSON_B64": base64.StdEncoding.EncodeToString([]byte(cred))}))
+	ok := func(context.Context, configplanilha.Google) error { return nil }
+	_, _, fechar, err := montar(ctx, c, pool, ok) // applies the schema and the 1st import
+	if err != nil {
+		t.Fatal(err)
+	}
+	fechar()
+	repo := repository.Novo(pool)
+	velho, _ := configplanilha.Cifrar([]byte("outro-segredo-antigo-com-mais-de-32-bytes"), configplanilha.Google{SpreadsheetID: "antiga", CredenciaisJSON: cred})
+	if err := repo.SalvarConfigGoogle(ctx, "antiga", velho, configplanilha.VersaoChave); err != nil {
+		t.Fatal(err)
+	}
+	// Act
+	_, _, fechar, err = montar(ctx, c, pool, ok)
+	// Assert
+	if err != nil {
+		t.Fatal(err)
+	}
+	fechar()
+	cfg, _ := repo.LerConfigGoogle(ctx)
+	aberto, err := configplanilha.Decifrar([]byte(segredo), cfg.Cifrado, cfg.SpreadsheetID, cfg.VersaoChave)
+	if err != nil || aberto.SpreadsheetID != "planilha-123" {
+		t.Errorf("config = %+v %v", aberto, err)
+	}
+}
+
 func TestImportarGoogleDoAmbiente_VerificacaoFalhaImpedeSubir(t *testing.T) {
 	// Arrange
 	url := testdb.URL(t)

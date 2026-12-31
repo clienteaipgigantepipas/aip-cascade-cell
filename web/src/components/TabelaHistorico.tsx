@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { buscarHistorico, type ResumoCaptura } from "@/lib/api";
 import { CATEGORIAS } from "@/lib/contracts/catalogo";
@@ -13,6 +13,19 @@ const STATUS: Record<ResumoCaptura["status"], { texto: string; classe: string }>
   SYNCED: { texto: "Na planilha", classe: "bg-emerald-100 text-emerald-800" },
   FAILED: { texto: "Falhou", classe: "bg-rose-100 text-rose-800" },
 };
+
+/** While a row is still on its way to the sheet, refresh quietly: every 3 s,
+ * then every 30 s after 2 min (sheet down for a while), paused while hidden. */
+export const INTERVALO_STATUS_MS = 3_000;
+export const INTERVALO_STATUS_LENTO_MS = 30_000;
+export const JANELA_RAPIDA_MS = 2 * 60_000;
+
+/** First page refreshed in place: statuses updated by id, new rows on top, older loaded pages kept. */
+export function mesclarPrimeiraPagina(atuais: ResumoCaptura[], novas: ResumoCaptura[]): ResumoCaptura[] {
+  const porId = new Map(novas.map((n) => [n.id, n]));
+  const conhecidas = new Set(atuais.map((a) => a.id));
+  return [...novas.filter((n) => !conhecidas.has(n.id)), ...atuais.map((a) => porId.get(a.id) ?? a)];
+}
 
 interface Props {
   token: string;
@@ -47,6 +60,46 @@ export default function TabelaHistorico({ token, versao, aoExpirar }: Props) {
   useEffect(() => {
     void carregar();
   }, [carregar, versao]);
+
+  // quiet status refresh while something is still "Indo p/ planilha"
+  const temPendente = linhas.some((l) => l.status === "PENDING");
+  const pendenteDesde = useRef<number | undefined>(undefined);
+  useEffect(() => {
+    if (!temPendente) {
+      pendenteDesde.current = undefined;
+      return;
+    }
+    pendenteDesde.current ??= Date.now();
+    let ativo = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const agendar = () => {
+      const lento = Date.now() - (pendenteDesde.current ?? Date.now()) > JANELA_RAPIDA_MS;
+      timer = setTimeout(tique, lento ? INTERVALO_STATUS_LENTO_MS : INTERVALO_STATUS_MS);
+    };
+    const tique = async () => {
+      if (!ativo) return;
+      if (document.visibilityState === "visible") {
+        try {
+          const p = await buscarHistorico(token, { ...(categoria ? { categoria } : {}), limite: 20 });
+          if (!ativo) return;
+          setLinhas((a) => mesclarPrimeiraPagina(a, p.capturas));
+        } catch (e) {
+          if (!ativo) return;
+          if (e instanceof ErroSync && e.status === 401) {
+            aoExpirar();
+            return;
+          }
+          // transient: keep the rows shown and try on the next tick
+        }
+      }
+      agendar();
+    };
+    agendar();
+    return () => {
+      ativo = false;
+      if (timer !== undefined) clearTimeout(timer);
+    };
+  }, [temPendente, token, categoria, aoExpirar]);
 
   return (
     <section aria-labelledby="titulo-historico" className="space-y-4 rounded-3xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">

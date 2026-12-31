@@ -2,6 +2,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
+import type { ResumoCaptura } from "@/lib/api";
 import type { Etiqueta, ItemFila } from "@/lib/fila/db";
 import { rascunhoVazio } from "@/lib/rascunho";
 import { jpeg, json, jwt, png, rotear } from "@/test/util";
@@ -10,7 +11,7 @@ import ConectarToken from "./ConectarToken";
 import PainelFila from "./PainelFila";
 import PainelGoogle from "./PainelGoogle";
 import PreviewEtiqueta from "./PreviewEtiqueta";
-import TabelaHistorico from "./TabelaHistorico";
+import TabelaHistorico, { INTERVALO_STATUS_MS, mesclarPrimeiraPagina } from "./TabelaHistorico";
 
 const sincronizar = vi.hoisted(() => ({ tentarDeNovo: vi.fn(), descartar: vi.fn() }));
 vi.mock("@/lib/fila/sync", async (importar) => ({ ...(await importar<typeof import("@/lib/fila/sync")>()), ...sincronizar }));
@@ -151,6 +152,30 @@ describe("TabelaHistorico", () => {
     await u.selectOptions(screen.getByLabelText("Filtrar por categoria"), "adaptadores");
     expect(await screen.findByText("Nenhuma captura ainda.")).toBeInTheDocument();
     expect(chamadas.at(-1)!.url).toContain("categoria=adaptadores");
+  });
+
+  it("enquanto há item indo p/ planilha, atualiza o status sozinho (sem refresh)", async () => {
+    // Arrange
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    let status: "PENDING" | "SYNCED" = "PENDING";
+    const chamadas = rotear({ "GET /api/v1/capturas": () => json({ capturas: [linha("1", status)] }) });
+    render(<TabelaHistorico token="t" versao={0} aoExpirar={vi.fn()} />);
+    expect((await screen.findAllByText("Indo p/ planilha")).length).toBeGreaterThan(0);
+    // Act: the worker writes the row; the next tick sees it
+    status = "SYNCED";
+    await vi.advanceTimersByTimeAsync(INTERVALO_STATUS_MS + 50);
+    // Assert
+    expect((await screen.findAllByText("Na planilha")).length).toBeGreaterThan(0);
+    const depois = chamadas.length;
+    await vi.advanceTimersByTimeAsync(INTERVALO_STATUS_MS * 3);
+    expect(chamadas.length).toBe(depois); // nothing pending: polling stopped
+    vi.useRealTimers();
+  });
+
+  it("mescla a 1ª página: atualiza por id, novas no topo, páginas antigas ficam", () => {
+    const antigas = [linha("2", "PENDING"), linha("1", "SYNCED"), linha("0", "FAILED")];
+    const r = mesclarPrimeiraPagina(antigas as ResumoCaptura[], [linha("3", "PENDING"), linha("2", "SYNCED")] as ResumoCaptura[]);
+    expect(r.map((l) => [l.id, l.status])).toEqual([["3", "PENDING"], ["2", "SYNCED"], ["1", "SYNCED"], ["0", "FAILED"]]);
   });
 
   it("401 avisa a expiração; erro sem linhas mostra indisponível", async () => {

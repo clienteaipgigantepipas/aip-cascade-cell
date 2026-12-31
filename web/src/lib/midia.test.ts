@@ -197,7 +197,7 @@ describe("upload", () => {
   it("upstash: BlobError vira erro HTTP, outro erro é transitório, URL ruim é permanente", async () => {
     const { BlobError } = (await import("@upstash/blob/browser")) as unknown as { BlobError: new (s: number) => Error };
     enviarUpstash.mockReturnValue({ done: Promise.reject(new BlobError(401)) });
-    await expect(uploadUpstash(jpeg(), "a.jpg", "t")).rejects.toMatchObject({ status: 401, tipo: "autenticacao" });
+    await expect(uploadUpstash(jpeg(), "a.jpg", "t")).rejects.toMatchObject({ status: 401, tipo: "autenticacao", message: "Falha ao enviar a foto (HTTP 401): blob 401" });
     enviarUpstash.mockReturnValue({ done: Promise.reject(new Error("rede")) });
     await expect(uploadUpstash(jpeg(), "a.jpg", "t")).rejects.toMatchObject({ status: 0, tipo: "transitoria" });
     enviarUpstash.mockReturnValue({ done: Promise.reject("x") });

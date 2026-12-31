@@ -182,7 +182,7 @@ export default function App({ codificador, tokenDev = process.env.NODE_ENV !== "
         </div>
 
         <div className="grid gap-6 2xl:grid-cols-2 [&>*]:min-w-0">
-          <PainelFila itens={itens} online={online} aoSincronizar={() => token && void sincronizarFila({ token })} />
+          <PainelFila itens={itens} online={online} aoSincronizar={() => token && void sincronizarFila({ token, forcar: true })} />
           {token && <TabelaHistorico token={token} versao={versaoHistorico} aoExpirar={expirou} />}
         </div>
 

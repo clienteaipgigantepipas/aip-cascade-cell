@@ -234,6 +234,39 @@ describe("sincronizarFila", () => {
     expect(eventos).toContain(EVENTO_SINCRONIZADA);
   });
 
+  it("sincronizar agora (forcar) envia o que ainda estava no backoff", async () => {
+    // Arrange
+    rotear({ "POST /api/v1/capturas": () => json({}, 201) });
+    const futuro = await salvarNovo(rascunho(), [jpeg()]);
+    await atualizarItem(futuro.id, { proximaTentativaEm: Date.now() + 60_000, tentativas: 3 });
+    // Act
+    const r = await sincronizarFila(opcoes({ forcar: true }));
+    // Assert
+    expect(r.enviadas).toBe(1);
+    expect(await listarFila()).toEqual([]);
+  });
+
+  it("o QR não espera as outras fotos: gera logo depois da 1ª", async () => {
+    // Arrange
+    rotear({ "POST /api/v1/capturas": () => json({}, 201) });
+    const item = await salvarNovo(rascunho(), [jpeg(), jpeg()]);
+    let liberarFoto2!: () => void;
+    const foto2 = new Promise<void>((ok) => (liberarFoto2 = ok));
+    const gerarQR = qrFalso();
+    const up: Uploader = vi.fn(async (_b: Blob, nome: string) => {
+      if (nome === "foto-2.jpg") await foto2;
+      return `https://loja.blob.upstash.io/captures/x/${nome}`;
+    });
+    // Act
+    const envio = enviarItem(item, opcoes({ uploader: up, gerarQR }));
+    await vi.waitFor(() => expect(gerarQR).toHaveBeenCalled());
+    liberarFoto2();
+    const etiqueta = await envio;
+    // Assert
+    expect(etiqueta.qrCodeUrl).toContain("qrcode.png");
+    expect((await obterItem(item.id))?.fotosEnviadas).toHaveLength(2);
+  });
+
   it("401 pausa a passada: o primeiro vira AUTH_REQUIRED e os outros nem são tentados", async () => {
     // Arrange
     const chamadas = rotear({ "POST /api/v1/capturas": () => json({}, 401) });

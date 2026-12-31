@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 
 import type { ItemFila, StatusFila } from "@/lib/fila/db";
-import { abaDe, descartar, tentarDeNovo } from "@/lib/fila/sync";
+import { abaDe, descartar, emEnvio, tentarDeNovo } from "@/lib/fila/sync";
 import { baixarArquivo, filaParaCSV, filaParaJSON } from "@/lib/exportar";
 import { mensagemErro } from "@/lib/rascunho";
 
@@ -94,7 +94,11 @@ export default function PainelFila({ itens, online, aoSincronizar }: Props) {
                 )}
               </div>
               <div className="flex shrink-0 items-center gap-2">
-                <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${ROTULO[i.status].classe}`}>{ROTULO[i.status].texto}</span>
+                {emEnvio.has(i.id) ? (
+                  <span className="rounded-full bg-sky-100 px-2.5 py-1 text-xs font-semibold text-sky-800">Enviando…</span>
+                ) : (
+                  <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${ROTULO[i.status].classe}`}>{ROTULO[i.status].texto}</span>
+                )}
                 {(i.status === "REJECTED" || i.status === "RETRY_EXHAUSTED") && (
                   <button type="button" onClick={() => void tentarDeNovo(i.id)} className="alvo-toque rounded-lg border border-slate-300 px-3 text-sm">
                     Tentar de novo

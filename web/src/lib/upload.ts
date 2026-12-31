@@ -59,7 +59,9 @@ export const uploadUpstash: Uploader = async (arquivo, nome, token) => {
   } catch (e) {
     if (e instanceof ErroSync) throw e;
     if (BlobError.is(e)) {
-      throw new ErroSync(`Falha ao enviar a foto (HTTP ${e.status})`, e.status, "upload", classificar(e.status, "upload"));
+      // the browser SDK reports many causes as 503 (route down, missing token, bucket CORS): keep its message
+      const detalhe = e.message ? `: ${e.message}` : "";
+      throw new ErroSync(`Falha ao enviar a foto (HTTP ${e.status})${detalhe}`, e.status, "upload", classificar(e.status, "upload"));
     }
     throw new ErroSync(`Sem conexão ao enviar a foto: ${e instanceof Error ? e.message : String(e)}`, 0, "upload", "transitoria");
   }

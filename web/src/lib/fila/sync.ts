@@ -33,12 +33,17 @@ export const EVENTO_SINCRONIZADA = "captura-sincronizada";
 export const EVENTO_AUTENTICACAO = "autenticacao-necessaria";
 export const EVENTO_NOVA = "fila-nova";
 
+/** Ids being sent right now in this tab (the panel shows "Enviando…"). */
+export const emEnvio = new Set<string>();
+
 export interface OpcoesSync {
   token: string;
   uploader?: Uploader;
   gerarQR?: GeradorQR;
   agora?: () => number;
   aleatorio?: () => number;
+  /** Manual "sync now": send PENDING items even if their backoff has not ended. */
+  forcar?: boolean;
 }
 
 export interface ResultadoSync {
@@ -79,17 +84,22 @@ export async function enviarItem(item: ItemFila, op: OpcoesSync): Promise<Etique
   const gerarQR = op.gerarQR ?? gerarEtiqueta;
   const r = item.rascunho;
 
+  // Photo 1 first: the QR points at it. Then the other photos and the QR
+  // (generate + upload) run at the same time.
   const fotos = [...item.fotosEnviadas];
-  for (const [i, foto] of item.fotos.entries()) {
-    if (fotos[i]) continue;
+  const subirFoto = async (i: number) => {
+    if (fotos[i]) return;
+    const foto = item.fotos[i]!;
     fotos[i] = await uploader(foto, `foto-${i + 1}.${extensao(foto)}`, op.token);
     await atualizarItem(item.id, { fotosEnviadas: [...fotos] });
-  }
+  };
+  await subirFoto(0);
   const fotoUrl = fotos[0]!;
 
   let png = item.qrPng;
   let qrCodeUrl = item.qrCodeUrl;
-  if (!qrCodeUrl) {
+  const subirQR = async () => {
+    if (qrCodeUrl) return;
     if (!png) {
       png = await gerarQR(
         {
@@ -107,7 +117,15 @@ export async function enviarItem(item: ItemFila, op: OpcoesSync): Promise<Etique
     }
     qrCodeUrl = await uploader(png, "qrcode.png", op.token);
     await atualizarItem(item.id, { qrCodeUrl });
+  };
+  const resultados = await Promise.allSettled([subirQR(), ...item.fotos.slice(1).map((_, i) => subirFoto(i + 1))]);
+  const falhas = resultados.filter((x): x is PromiseRejectedResult => x.status === "rejected").map((x) => x.reason as unknown);
+  if (falhas.length > 0) {
+    // a 401 or a validation error decides the status over a transient one
+    const peso = (e: unknown) => (e instanceof ErroSync ? { autenticacao: 0, permanente: 1, transitoria: 2 }[e.tipo] : 3);
+    throw falhas.sort((a, b) => peso(a) - peso(b))[0];
   }
+  if (!qrCodeUrl) throw new Error("QR Code não foi enviado.");
 
   const resp = await buscar(
     apiUrl("/api/v1/capturas"),
@@ -155,7 +173,9 @@ async function passada(op: OpcoesSync): Promise<ResultadoSync> {
   const res = vazio();
   const agora = (op.agora ?? Date.now)();
   for (const item of await listarFila()) {
-    if (item.status !== "PENDING" || item.proximaTentativaEm > agora) continue;
+    if (item.status !== "PENDING" || (!op.forcar && item.proximaTentativaEm > agora)) continue;
+    emEnvio.add(item.id);
+    emitir(EVENTO_FILA);
     try {
       const etiqueta = await enviarItem(item, op);
       await removerItem(item.id);
@@ -173,6 +193,7 @@ async function passada(op: OpcoesSync): Promise<ResultadoSync> {
         break; // every other item would get the same 401: wait for a new token
       }
     } finally {
+      emEnvio.delete(item.id);
       emitir(EVENTO_FILA);
     }
   }

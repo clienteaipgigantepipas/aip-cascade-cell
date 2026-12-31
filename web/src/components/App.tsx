@@ -6,7 +6,15 @@ import { tokenDeDesenvolvimento, verificarToken } from "@/lib/api";
 import { apagarToken, lerTokenValido, papeisDoToken, salvarToken, temPapel } from "@/lib/authToken";
 import { NOME_LOJA } from "@/lib/config";
 import { CATEGORIAS } from "@/lib/contracts/catalogo";
-import { EVENTO_AUTENTICACAO, EVENTO_SINCRONIZADA, enfileirarCaptura, registrarSyncOnline, sincronizarFila } from "@/lib/fila/sync";
+import {
+  EVENTO_AUTENTICACAO,
+  EVENTO_SINCRONIZADA,
+  enfileirarCaptura,
+  limparEtiquetasLocais,
+  reconciliarEtiquetas,
+  registrarSyncOnline,
+  sincronizarFila,
+} from "@/lib/fila/sync";
 import { useFila, useOnline } from "@/lib/fila/useFila";
 import type { Codificador } from "@/lib/imagem";
 import type { Rascunho } from "@/lib/rascunho";
@@ -74,7 +82,28 @@ export default function App({ codificador, tokenDev = process.env.NODE_ENV !== "
     setAviso(motivo);
   }, []);
 
+  // manual logout also takes the printed labels off this device
+  const sairDoAparelho = useCallback(() => {
+    void limparEtiquetasLocais().catch(() => undefined);
+    sair();
+  }, [sair]);
+
   const expirou = useCallback(() => sair("Sua sessão expirou. Entre de novo: as capturas pendentes continuam guardadas."), [sair]);
+
+  // cached labels follow the server: a capture removed there leaves this device too
+  useEffect(() => {
+    if (!token) return;
+    const conferir = () => {
+      if (document.visibilityState === "visible") void reconciliarEtiquetas(token).catch(() => 0);
+    };
+    conferir();
+    window.addEventListener("online", conferir);
+    document.addEventListener("visibilitychange", conferir);
+    return () => {
+      window.removeEventListener("online", conferir);
+      document.removeEventListener("visibilitychange", conferir);
+    };
+  }, [token]);
 
   // sync while logged in; 401 pauses it until a new token
   useEffect(() => {
@@ -156,7 +185,7 @@ export default function App({ codificador, tokenDev = process.env.NODE_ENV !== "
               </a>
             )}
             {token && (
-              <button type="button" onClick={() => sair()} className="alvo-toque rounded-xl px-2 text-sm text-slate-600 hover:bg-slate-100">
+              <button type="button" onClick={sairDoAparelho} className="alvo-toque rounded-xl px-2 text-sm text-slate-600 hover:bg-slate-100">
                 Sair
               </button>
             )}

@@ -52,6 +52,7 @@ func (rt Rotas) Handler() http.Handler {
 		mux.Handle("POST /api/v1/capturas", criar)
 		mux.Handle("POST /captura", criar) // spec alias
 		mux.Handle("GET /api/v1/capturas", rt.JWT.Exigir(http.HandlerFunc(rt.Capturas.Listar), todos...))
+		mux.Handle("GET /api/v1/capturas/existentes", rt.JWT.Exigir(http.HandlerFunc(rt.Capturas.Existentes), todos...))
 	}
 	if rt.Abas != nil {
 		mux.Handle("GET /api/v1/abas", rt.JWT.Exigir(rt.Abas, todos...))

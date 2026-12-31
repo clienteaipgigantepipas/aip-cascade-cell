@@ -598,3 +598,21 @@ func TestReivindicar_UsaAHoraDoAparelhoOuADeChegada(t *testing.T) {
 		}
 	}
 }
+
+func TestCapturasExistentes_SoAsGuardadas(t *testing.T) {
+	// Arrange
+	r, _ := repoComBanco(t)
+	n := novaCaptura("https://f/captures/existe.jpg")
+	criar(t, r, n)
+	sumiu := uuid.NewString()
+	// Act
+	existentes, err := r.CapturasExistentes(context.Background(), []string{n.RequestID, sumiu})
+	vazio, errVazio := r.CapturasExistentes(context.Background(), nil)
+	// Assert
+	if err != nil || len(existentes) != 1 || existentes[0] != n.RequestID {
+		t.Errorf("existentes = %v %v", existentes, err)
+	}
+	if errVazio != nil || len(vazio) != 0 {
+		t.Errorf("vazio = %v %v", vazio, errVazio)
+	}
+}

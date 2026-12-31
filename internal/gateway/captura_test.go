@@ -273,3 +273,40 @@ func TestListar_ParametrosInvalidos(t *testing.T) {
 		t.Errorf("erro do banco: %d", w.Code)
 	}
 }
+
+func TestExistentes_DevolveSoAsQueAindaEstaoGuardadas(t *testing.T) {
+	// Arrange
+	a, b := uuid.NewString(), uuid.NewString()
+	repo := &repoCapturasFake{guardados: map[string]bool{a: true}}
+	h := rotasCom(t, repo)
+	// Act
+	w := pedir(h, http.MethodGet, "/api/v1/capturas/existentes?ids="+a+","+b, tokenDe(t, PapelOperador), nil, nil)
+	// Assert
+	if w.Code != http.StatusOK {
+		t.Fatalf("status %d: %s", w.Code, w.Body)
+	}
+	var corpo struct{ Existentes []string }
+	_ = json.Unmarshal(w.Body.Bytes(), &corpo)
+	if len(corpo.Existentes) != 1 || corpo.Existentes[0] != a {
+		t.Errorf("existentes = %v", corpo.Existentes)
+	}
+}
+
+func TestExistentes_RecusaIdInvalidoExcessoESemToken(t *testing.T) {
+	// Arrange
+	h := rotasCom(t, &repoCapturasFake{})
+	muitos := make([]string, 51)
+	for i := range muitos {
+		muitos[i] = uuid.NewString()
+	}
+	// Act + Assert
+	if w := pedir(h, http.MethodGet, "/api/v1/capturas/existentes?ids=nao-uuid", tokenDe(t, PapelOperador), nil, nil); w.Code != http.StatusBadRequest {
+		t.Errorf("id invalido: %d", w.Code)
+	}
+	if w := pedir(h, http.MethodGet, "/api/v1/capturas/existentes?ids="+strings.Join(muitos, ","), tokenDe(t, PapelOperador), nil, nil); w.Code != http.StatusBadRequest {
+		t.Errorf("51 ids: %d", w.Code)
+	}
+	if w := pedir(h, http.MethodGet, "/api/v1/capturas/existentes?ids="+uuid.NewString(), "", nil, nil); w.Code != http.StatusUnauthorized {
+		t.Errorf("sem token: %d", w.Code)
+	}
+}

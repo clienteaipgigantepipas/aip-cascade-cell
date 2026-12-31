@@ -5,6 +5,7 @@
 // - 409 on POST /captura = already stored = success (never a retry loop);
 // - validation 4xx -> REJECTED (never resent); network/408/429/5xx -> backoff
 //   with jitter, RETRY_EXHAUSTED after 8 tries.
+import { capturasExistentes } from "../api";
 import { apiUrl } from "../config";
 import { categoriaPorSlug } from "../contracts/catalogo";
 import { ErroSync, buscar, cabecalhoAuth, erroDaResposta } from "../http";
@@ -13,8 +14,10 @@ import { montarPayload, type Rascunho } from "../rascunho";
 import { uploaderPadrao, type Uploader } from "../upload";
 import {
   atualizarItem,
+  listarEtiquetas,
   listarFila,
   obterItem,
+  removerEtiquetas,
   removerItem,
   salvarEtiqueta,
   salvarNovo,
@@ -32,6 +35,8 @@ export const EVENTO_FILA = "fila-alterada";
 export const EVENTO_SINCRONIZADA = "captura-sincronizada";
 export const EVENTO_AUTENTICACAO = "autenticacao-necessaria";
 export const EVENTO_NOVA = "fila-nova";
+/** detail: request_ids of the labels dropped from this device */
+export const EVENTO_ETIQUETAS_REMOVIDAS = "etiquetas-removidas";
 
 /** Ids being sent right now in this tab (the panel shows "Enviando…"). */
 export const emEnvio = new Set<string>();
@@ -319,3 +324,32 @@ export function registrarSyncOnline(op: OpcoesSync): () => void {
 }
 
 export const abaDe = (slug: string): string => categoriaPorSlug(slug)?.aba ?? slug;
+
+function avisarEtiquetasRemovidas(ids: string[]): void {
+  if (ids.length === 0) return;
+  emitir(EVENTO_ETIQUETAS_REMOVIDAS, ids);
+  emitir(EVENTO_FILA);
+}
+
+/**
+ * Drops cached labels whose capture is no longer on the server (removed in a
+ * cleanup). Only acts on a clear answer from the API: offline or an error
+ * keeps every label. Returns how many were dropped.
+ */
+export async function reconciliarEtiquetas(token: string): Promise<number> {
+  const etiquetas = await listarEtiquetas();
+  if (etiquetas.length === 0) return 0;
+  const existentes = await capturasExistentes(token, etiquetas.map((e) => e.requestId));
+  if (!existentes) return 0;
+  const sumiram = etiquetas.map((e) => e.requestId).filter((id) => !existentes.has(id.toLowerCase()));
+  await removerEtiquetas(sumiram);
+  avisarEtiquetasRemovidas(sumiram);
+  return sumiram.length;
+}
+
+/** "Sair": labels leave the device; captures not sent yet stay in the queue. */
+export async function limparEtiquetasLocais(): Promise<void> {
+  const ids = (await listarEtiquetas()).map((e) => e.requestId);
+  await removerEtiquetas(ids);
+  avisarEtiquetasRemovidas(ids);
+}

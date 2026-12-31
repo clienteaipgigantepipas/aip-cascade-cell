@@ -73,7 +73,8 @@ Next.js 16, PWA instalável, no celular e no caixa. Contém:
 - a fila offline (→ [[cmp-fila-pwa]]);
 - o preview e a impressão da etiqueta;
 - o histórico (→ [[tbl-capturas]] via `GET /api/v1/capturas`). Enquanto houver item "Indo p/ planilha", ele se atualiza sozinho: a cada 3 s, a cada 30 s depois de 2 min, e pausa com a aba escondida (`components/TabelaHistorico.tsx`);
-- o painel admin do Google (→ [[cmp-painel-google]]).
+- o painel admin do Google (→ [[cmp-painel-google]]);
+- as etiquetas guardadas no aparelho (IndexedDB, até 30, para reimprimir sem internet). Ao entrar, ao voltar para a aba e ao voltar a rede, o app confere com `GET /api/v1/capturas/existentes` e apaga as etiquetas cujas capturas sumiram do servidor. Só apaga com uma resposta clara da API. **"Sair"** apaga as etiquetas, mas **não** a fila de envio.
 
 O navegador só conversa com a Vercel, na **mesma origem**: `next.config.ts` repassa `/api/v1/*` para [[svc-api]] e `/qr/*` para [[svc-qr]]. Por isso não há CORS em produção.
 
@@ -88,6 +89,7 @@ API HTTP em Go. Roda no mesmo container que [[svc-worker]] (→ [[cmp-entrypoint
 |---|---|---|
 | `POST /api/v1/capturas` (alias `POST /captura`) | operador / técnico / admin | valida pelo contrato e grava [[tbl-capturas]] + [[tbl-outbox]] numa transação. Responde 201, **409 = já existe (sucesso idempotente)** ou 400 com `erros[]` |
 | `GET /api/v1/capturas?categoria=&limite=&antes=` | todos | histórico |
+| `GET /api/v1/capturas/existentes?ids=` | todos | quais `request_id` (até 50) ainda existem. O PWA usa para apagar as etiquetas locais de capturas removidas |
 | `GET /api/v1/abas` | todos | abas e categorias |
 | `GET/PUT/DELETE /api/v1/google-spreadsheet-config` | admin | config do Google (→ [[tbl-google-config]]) |
 | `POST /api/v1/drain/kick` | admin | drena a fila agora |

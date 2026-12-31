@@ -162,6 +162,13 @@ export async function salvarEtiqueta(e: Etiqueta): Promise<void> {
   await tx.done;
 }
 
+export async function removerEtiquetas(requestIds: string[]): Promise<void> {
+  if (requestIds.length === 0) return;
+  const tx = (await abrir()).transaction("etiquetas", "readwrite");
+  for (const id of requestIds) await tx.store.delete(id);
+  await tx.done;
+}
+
 /** Most recent first. */
 export async function listarEtiquetas(): Promise<Etiqueta[]> {
   const todas = await (await abrir()).getAllFromIndex("etiquetas", "por-criado");

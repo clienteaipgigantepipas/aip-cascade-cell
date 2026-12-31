@@ -29,6 +29,25 @@ function ehResumo(v: unknown): v is ResumoCaptura {
   return typeof v === "object" && v !== null && typeof r.id === "string" && typeof r.sku === "string" && typeof r.created_at === "string";
 }
 
+/**
+ * GET /api/v1/capturas/existentes: which request_ids are still stored.
+ * Any failure (offline, older API without the route, 5xx) returns null, so the
+ * caller never drops a local label on a doubt.
+ */
+export async function capturasExistentes(token: string, ids: string[]): Promise<Set<string> | null> {
+  if (ids.length === 0) return new Set();
+  try {
+    const q = new URLSearchParams({ ids: ids.join(",") });
+    const r = await buscar(apiUrl(`/api/v1/capturas/existentes?${q}`), { headers: cabecalhoAuth(token) }, "captura");
+    if (!r.ok) return null;
+    const dados = (await r.json()) as { existentes?: unknown };
+    if (!Array.isArray(dados.existentes) || !dados.existentes.every((x) => typeof x === "string")) return null;
+    return new Set((dados.existentes as string[]).map((x) => x.toLowerCase()));
+  } catch {
+    return null;
+  }
+}
+
 /** GET /api/v1/capturas (most recent first, cursor in "antes"). */
 export async function buscarHistorico(token: string, filtro: { categoria?: string; antes?: string; limite?: number } = {}): Promise<PaginaHistorico> {
   const q = new URLSearchParams();

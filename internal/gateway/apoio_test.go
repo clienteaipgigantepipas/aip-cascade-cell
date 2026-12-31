@@ -77,6 +77,22 @@ type repoCapturasFake struct {
 	err       error
 	lista     []repository.ResumoCaptura
 	filtro    repository.FiltroCapturas
+	guardados map[string]bool
+	consulta  []string
+}
+
+func (r *repoCapturasFake) CapturasExistentes(_ context.Context, ids []string) ([]string, error) {
+	r.consulta = ids
+	if r.err != nil {
+		return nil, r.err
+	}
+	out := []string{}
+	for _, id := range ids {
+		if r.guardados[id] {
+			out = append(out, id)
+		}
+	}
+	return out, nil
 }
 
 func (r *repoCapturasFake) CriarCaptura(_ context.Context, modo string, n repository.NovaCaptura) (repository.CapturaGravada, bool, error) {

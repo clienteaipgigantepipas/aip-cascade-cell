@@ -27,6 +27,7 @@ const (
 type RepoCapturas interface {
 	CriarCaptura(ctx context.Context, modo string, n repository.NovaCaptura) (repository.CapturaGravada, bool, error)
 	ListarCapturas(ctx context.Context, f repository.FiltroCapturas) ([]repository.ResumoCaptura, error)
+	CapturasExistentes(ctx context.Context, requestIDs []string) ([]string, error)
 }
 
 // CapturaHandler serves POST and GET /api/v1/capturas.
@@ -148,6 +149,39 @@ func (h *CapturaHandler) Listar(w http.ResponseWriter, r *http.Request) {
 		resp["proximo"] = lista[len(lista)-1].CriadoEm.Format(time.RFC3339Nano)
 	}
 	escreverJSON(w, http.StatusOK, resp)
+}
+
+// Existentes serves GET /api/v1/capturas/existentes?ids=uuid,uuid (up to 50):
+// {"existentes": [...]}, the request_ids still stored.
+func (h *CapturaHandler) Existentes(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	if desconhecido := chaveDesconhecida(q, "ids"); desconhecido != "" {
+		erroConsulta(w, desconhecido)
+		return
+	}
+	var ids []string
+	for _, v := range strings.Split(q.Get("ids"), ",") {
+		v = strings.TrimSpace(v)
+		if v == "" {
+			continue
+		}
+		u, err := uuid.Parse(v)
+		if err != nil {
+			erroConsulta(w, "ids")
+			return
+		}
+		ids = append(ids, u.String())
+	}
+	if len(ids) > repository.MaxConsultaExistentes {
+		erroConsulta(w, "ids")
+		return
+	}
+	existentes, err := h.repo.CapturasExistentes(r.Context(), ids)
+	if err != nil {
+		escreverProblema(w, http.StatusInternalServerError, probInterno, "consultando capturas")
+		return
+	}
+	escreverJSON(w, http.StatusOK, map[string][]string{"existentes": existentes})
 }
 
 func erroConsulta(w http.ResponseWriter, campo string) {

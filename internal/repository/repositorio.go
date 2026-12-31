@@ -337,6 +337,32 @@ type ResumoCaptura struct {
 }
 
 // ListarCapturas returns the newest captures first.
+// MaxConsultaExistentes caps one CapturasExistentes call (the PWA keeps 30 labels).
+const MaxConsultaExistentes = 50
+
+// CapturasExistentes returns which of the request_ids are still stored. The
+// PWA drops a cached label whose capture was removed (e.g. a cleanup before
+// handing the system to the store).
+func (r *Repositorio) CapturasExistentes(ctx context.Context, requestIDs []string) ([]string, error) {
+	if len(requestIDs) == 0 {
+		return []string{}, nil
+	}
+	rows, err := r.db.Query(ctx, `SELECT request_id::text FROM capturas WHERE request_id = ANY($1::uuid[])`, requestIDs)
+	if err != nil {
+		return nil, fmt.Errorf("consultando capturas existentes: %w", err)
+	}
+	defer rows.Close()
+	existentes := []string{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, fmt.Errorf("lendo captura existente: %w", err)
+		}
+		existentes = append(existentes, id)
+	}
+	return existentes, rows.Err()
+}
+
 func (r *Repositorio) ListarCapturas(ctx context.Context, f FiltroCapturas) ([]ResumoCaptura, error) {
 	if f.Limite <= 0 || f.Limite > 100 {
 		f.Limite = 50

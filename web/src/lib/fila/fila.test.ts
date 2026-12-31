@@ -8,6 +8,7 @@ import type { Uploader } from "../upload";
 import { MAX_ETIQUETAS, atualizarItem, contarFila, listarEtiquetas, listarFila, obterItem, removerItem, salvarEtiqueta, salvarNovo } from "./db";
 import {
   EVENTO_AUTENTICACAO,
+  EVENTO_ETIQUETAS_REMOVIDAS,
   EVENTO_FILA,
   EVENTO_SINCRONIZADA,
   MAX_TENTATIVAS,
@@ -16,7 +17,9 @@ import {
   descartar,
   enfileirarCaptura,
   enviarItem,
+  limparEtiquetasLocais,
   proximoVencimento,
+  reconciliarEtiquetas,
   registrarFalha,
   registrarSyncOnline,
   retomarAutenticacao,
@@ -99,6 +102,50 @@ describe("db", () => {
     expect(lista).toHaveLength(MAX_ETIQUETAS);
     expect(lista[0]!.requestId).toBe(`r${MAX_ETIQUETAS + 1}`);
     expect(lista[0]!.png.type).toBe("image/png");
+  });
+
+  const etiqueta = (requestId: string, criadoEm: number) => ({ requestId, criadoEm, categoria: "fones", sku: "S", nome: "N", png: png(), qrCodeUrl: "q", fotoUrl: "f" });
+
+  it("reconciliar: etiqueta cuja captura sumiu do servidor sai do aparelho", async () => {
+    // Arrange
+    await salvarEtiqueta(etiqueta("11111111-1111-4111-8111-111111111111", 1));
+    await salvarEtiqueta(etiqueta("22222222-2222-4222-8222-222222222222", 2));
+    const chamadas = rotear({ "GET /api/v1/capturas/existentes": () => json({ existentes: ["11111111-1111-4111-8111-111111111111"] }) });
+    const removidas: string[][] = [];
+    const ouvirRemocao = (e: Event) => removidas.push((e as CustomEvent<string[]>).detail);
+    window.addEventListener(EVENTO_ETIQUETAS_REMOVIDAS, ouvirRemocao);
+    // Act
+    const n = await reconciliarEtiquetas("tok");
+    window.removeEventListener(EVENTO_ETIQUETAS_REMOVIDAS, ouvirRemocao);
+    // Assert
+    expect(n).toBe(1);
+    expect((await listarEtiquetas()).map((e) => e.requestId)).toEqual(["11111111-1111-4111-8111-111111111111"]);
+    expect(removidas).toEqual([["22222222-2222-4222-8222-222222222222"]]);
+    expect(chamadas[0]!.url).toContain("ids=");
+  });
+
+  it("reconciliar: sem resposta clara (offline, API antiga, 5xx) não apaga nada", async () => {
+    // Arrange
+    await salvarEtiqueta(etiqueta("33333333-3333-4333-8333-333333333333", 1));
+    for (const resposta of [() => json({}, 404), () => json({}, 500), () => json({ outra: 1 })]) {
+      rotear({ "GET /api/v1/capturas/existentes": resposta });
+      // Act + Assert
+      expect(await reconciliarEtiquetas("tok")).toBe(0);
+    }
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("Failed to fetch")));
+    expect(await reconciliarEtiquetas("tok")).toBe(0);
+    expect(await listarEtiquetas()).toHaveLength(1);
+  });
+
+  it("sair limpa as etiquetas, mas não a fila", async () => {
+    // Arrange
+    await salvarEtiqueta(etiqueta("44444444-4444-4444-8444-444444444444", 1));
+    await salvarNovo(rascunho(), [jpeg()]);
+    // Act
+    await limparEtiquetasLocais();
+    // Assert
+    expect(await listarEtiquetas()).toEqual([]);
+    expect(await contarFila()).toBe(1);
   });
 });
 

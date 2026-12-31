@@ -2,7 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 
-import { tokenValido } from "@/lib/authToken";
+import { motivoTokenInvalido, normalizarToken } from "@/lib/authToken";
 
 interface Props {
   aoConectar: (token: string) => Promise<string | null>;
@@ -17,9 +17,10 @@ export default function ConectarToken({ aoConectar, aviso }: Props) {
 
   async function enviar(e: FormEvent) {
     e.preventDefault();
-    const t = token.trim();
-    if (!tokenValido(t)) {
-      setErro("Token inválido ou vencido. Peça um novo ao responsável.");
+    const t = normalizarToken(token);
+    const invalido = motivoTokenInvalido(t);
+    if (invalido) {
+      setErro(invalido);
       return;
     }
     setValidando(true);

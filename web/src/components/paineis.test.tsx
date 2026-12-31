@@ -173,7 +173,7 @@ describe("ConectarToken", () => {
     // Act + Assert
     await u.type(campo, "lixo");
     await u.click(screen.getByRole("button", { name: "Entrar" }));
-    expect(screen.getByRole("alert")).toHaveTextContent("vencido");
+    expect(screen.getByRole("alert")).toHaveTextContent("3 partes");
     expect(aoConectar).not.toHaveBeenCalled();
     await u.clear(campo);
     await u.type(campo, jwt());

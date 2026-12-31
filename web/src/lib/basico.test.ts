@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { jwt } from "@/test/util";
 
-import { apagarToken, lerTokenValido, papeisDoToken, salvarToken, temPapel, tokenValido } from "./authToken";
+import { apagarToken, lerTokenValido, motivoTokenInvalido, normalizarToken, papeisDoToken, salvarToken, temPapel, tokenValido } from "./authToken";
 import { apiUrl, provedorUpload, qrUrl } from "./config";
 import { ErroSync, buscar, classificar, erroDaResposta } from "./http";
 
@@ -25,6 +25,23 @@ describe("authToken", () => {
     expect(tokenValido("a.%%%.c")).toBe(false);
     expect(tokenValido(`a.${btoa("123")}.c`)).toBe(false);
     expect(papeisDoToken("lixo")).toEqual([]);
+  });
+
+  it("explica por que o texto colado não serve", () => {
+    expect(motivoTokenInvalido("")).toContain("Cole");
+    expect(motivoTokenInvalido("x".repeat(64))).toContain("JWT_SECRET");
+    expect(motivoTokenInvalido("a.b")).toContain("3 partes");
+    expect(motivoTokenInvalido("a.%%%.c")).toContain("corrompido");
+    expect(motivoTokenInvalido(jwt({ exp: "amanhã" }))).toContain("validade");
+    expect(motivoTokenInvalido(jwt({ exp: Math.floor(Date.now() / 1000) - 60 }))).toContain("venceu em");
+    expect(motivoTokenInvalido(jwt({ role: "root" }))).toContain("papel");
+    expect(motivoTokenInvalido(jwt())).toBeNull();
+  });
+
+  it("limpa Bearer, aspas e quebras de linha do token colado", () => {
+    const t = jwt();
+    expect(normalizarToken(`  Bearer ${t.slice(0, 20)}\n${t.slice(20)}  `)).toBe(t);
+    expect(normalizarToken(`"${t}"`)).toBe(t);
   });
 
   it("guarda, lê e apaga; token vencido guardado é removido", () => {

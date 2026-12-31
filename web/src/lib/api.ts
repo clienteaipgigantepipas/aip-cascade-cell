@@ -51,8 +51,11 @@ export async function buscarHistorico(token: string, filtro: { categoria?: strin
 export async function verificarToken(token: string): Promise<string | null> {
   try {
     const r = await fetch(apiUrl("/api/v1/abas"), { headers: cabecalhoAuth(token) });
-    if (r.status === 401) return "Token inválido ou expirado. Gere outro com o mint-token.";
-    if (r.status === 403) return "Este token não tem permissão para usar o balcão.";
+    if (r.status === 401) {
+      return "A API recusou o token (assinatura inválida): ele foi gerado com um JWT_SECRET diferente do que está no servidor. Gere outro com o mint-token usando o JWT_SECRET atual.";
+    }
+    if (r.status === 403) return "Este token não tem permissão para usar o balcão (papel sem acesso).";
+    if (r.status === 404) return "A API não foi encontrada (HTTP 404). Confira o API_PROXY_TARGET na Vercel.";
     return null;
   } catch {
     return null; // offline: keep working with the queue

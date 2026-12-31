@@ -31,9 +31,11 @@ describe("api", () => {
 
   it("verificarToken: 401, 403, ok e offline", async () => {
     rotear({ "GET /api/v1/abas": () => json({}, 401) });
-    expect(await verificarToken("t")).toContain("inválido");
+    expect(await verificarToken("t")).toContain("JWT_SECRET diferente");
     rotear({ "GET /api/v1/abas": () => json({}, 403) });
     expect(await verificarToken("t")).toContain("permissão");
+    rotear({ "GET /api/v1/abas": () => json({}, 404) });
+    expect(await verificarToken("t")).toContain("API_PROXY_TARGET");
     rotear({ "GET /api/v1/abas": () => json({ abas: [] }) });
     expect(await verificarToken("t")).toBeNull();
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("offline")));

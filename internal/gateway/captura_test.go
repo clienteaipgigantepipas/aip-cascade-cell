@@ -39,6 +39,40 @@ func TestCriar_ProdutoValido201(t *testing.T) {
 	}
 }
 
+func TestCriar_GuardaAHoraDaCapturaDoAparelho(t *testing.T) {
+	// Arrange
+	repo := &repoCapturasFake{}
+	h := rotasCom(t, repo)
+	feita := time.Now().Add(-3 * time.Hour).Truncate(time.Second)
+	// Act
+	w := pedir(h, http.MethodPost, "/api/v1/capturas", tokenDe(t, PapelOperador), produtoJSON(nil),
+		map[string]string{"X-Captured-At": feita.Format(time.RFC3339)})
+	// Assert
+	if w.Code != http.StatusCreated {
+		t.Fatalf("status %d: %s", w.Code, w.Body)
+	}
+	if got := repo.criadas[0].CapturadoEm; got == nil || !got.Equal(feita) {
+		t.Errorf("CapturadoEm = %v, quer %v", got, feita)
+	}
+}
+
+func TestHorarioCaptura_RelogioRuimUsaAHoraDeChegada(t *testing.T) {
+	agora := time.Date(2026, 12, 31, 12, 0, 0, 0, time.UTC)
+	casos := map[string]bool{
+		"":                          false,
+		"ontem":                     false,
+		"2026-12-31T12:10:00Z":      false, // future beyond the 5 min tolerance
+		"2026-12-31T12:04:00Z":      true,  // small clock skew is accepted
+		"2026-01-01T00:00:00Z":      false, // older than 90 days
+		"2026-12-31T08:00:00-03:00": true,
+	}
+	for valor, aceito := range casos {
+		if got := horarioCaptura(valor, agora); (got != nil) != aceito {
+			t.Errorf("%q: %v", valor, got)
+		}
+	}
+}
+
 func TestCriar_AliasDaEspecificacao(t *testing.T) {
 	// Arrange
 	h := rotasCom(t, &repoCapturasFake{})

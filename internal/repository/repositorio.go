@@ -47,7 +47,8 @@ type NovaCaptura struct {
 	Aba           string
 	FotoPrincipal string
 	QRCodeURL     string
-	Payload       []byte // normalized domain.Captura as JSON
+	Payload       []byte     // normalized domain.Captura as JSON
+	CapturadoEm   *time.Time // when the phone took it (X-Captured-At); nil = arrival time
 }
 
 // CapturaGravada is what the API answers after storing (or finding) a capture.
@@ -80,11 +81,11 @@ func (r *Repositorio) CriarCaptura(ctx context.Context, modo string, n NovaCaptu
 	}
 
 	err = tx.QueryRow(ctx, `
-		INSERT INTO capturas (request_id, user_id, categoria, tipo, payload, foto_principal_url, qr_code_url)
-		VALUES ($1, $2, $3, $4, $5::jsonb, $6, NULLIF($7, ''))
+		INSERT INTO capturas (request_id, user_id, categoria, tipo, payload, foto_principal_url, qr_code_url, captured_at)
+		VALUES ($1, $2, $3, $4, $5::jsonb, $6, NULLIF($7, ''), $8)
 		ON CONFLICT (request_id) DO NOTHING
 		RETURNING id::text, request_id::text, categoria, status, created_at`,
-		n.RequestID, n.UserID, n.Categoria, n.Tipo, string(n.Payload), n.FotoPrincipal, n.QRCodeURL,
+		n.RequestID, n.UserID, n.Categoria, n.Tipo, string(n.Payload), n.FotoPrincipal, n.QRCodeURL, n.CapturadoEm,
 	).Scan(&g.ID, &g.RequestID, &g.Categoria, &g.Status, &g.CriadoEm)
 	if errors.Is(err, pgx.ErrNoRows) {
 		_ = tx.Rollback(ctx)
@@ -165,7 +166,7 @@ func (r *Repositorio) Reivindicar(ctx context.Context, limite int, lease time.Du
 			WHERE id IN (SELECT capture_id FROM atualizados WHERE status = 'DEAD')
 		)
 		SELECT a.id::text, a.capture_id::text, a.aba, a.retry_count, a.lease_until,
-		       k.request_id::text, k.user_id::text, k.payload::text, k.created_at
+		       k.request_id::text, k.user_id::text, k.payload::text, COALESCE(k.captured_at, k.created_at)
 		FROM atualizados a JOIN capturas k ON k.id = a.capture_id
 		WHERE a.status = 'PROCESSING'
 		ORDER BY k.created_at`,

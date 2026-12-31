@@ -121,6 +121,7 @@ describe("enviarItem", () => {
       target_url: "https://loja.blob.upstash.io/captures/1/foto-1.jpg",
     });
     expect((chamadas[0]!.init.headers as Record<string, string>)["X-Idempotency-Key"]).toBe(item.requestId);
+    expect((chamadas[0]!.init.headers as Record<string, string>)["X-Captured-At"]).toBe(new Date(item.criadoEm).toISOString());
     expect(etiqueta).toMatchObject({ requestId: item.requestId, qrCodeUrl: "https://loja.blob.upstash.io/captures/3/qrcode.png", sku: "FON-001" });
   });
 

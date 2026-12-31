@@ -570,3 +570,31 @@ func TestReenfileirarMortos(t *testing.T) {
 		t.Errorf("segunda vez: %d", n)
 	}
 }
+
+func TestReivindicar_UsaAHoraDoAparelhoOuADeChegada(t *testing.T) {
+	// Arrange: one capture taken offline 5 h ago, one from an old PWA (no time)
+	r, _ := repoComBanco(t)
+	feita := time.Now().Add(-5 * time.Hour).UTC().Truncate(time.Microsecond)
+	comHora := novaCaptura("https://f/captures/hora.jpg")
+	comHora.CapturadoEm = &feita
+	gHora := criar(t, r, comHora)
+	gSem := criar(t, r, novaCaptura("https://f/captures/sem.jpg"))
+	// Act
+	eventos, err := r.Reivindicar(context.Background(), 10, lease)
+	// Assert
+	if err != nil || len(eventos) != 2 {
+		t.Fatalf("%d eventos, %v", len(eventos), err)
+	}
+	for _, e := range eventos {
+		switch e.CapturaID {
+		case gHora.ID:
+			if !e.CapturadoEm.Equal(feita) {
+				t.Errorf("com hora: %v, quer %v", e.CapturadoEm, feita)
+			}
+		case gSem.ID:
+			if time.Since(e.CapturadoEm) > time.Minute {
+				t.Errorf("sem hora devia ser a de chegada: %v", e.CapturadoEm)
+			}
+		}
+	}
+}

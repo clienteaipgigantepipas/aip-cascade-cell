@@ -91,6 +91,7 @@ func (h *CapturaHandler) Criar(w http.ResponseWriter, r *http.Request) {
 	g, criada, err := h.repo.CriarCaptura(ctx, h.modo, repository.NovaCaptura{
 		RequestID: c.RequestID, UserID: u.ID, Categoria: c.Categoria, Tipo: string(c.Tipo), Aba: c.Aba(),
 		FotoPrincipal: c.FotoPrincipal(), QRCodeURL: c.QRCodeURL, Payload: payload,
+		CapturadoEm: horarioCaptura(r.Header.Get("X-Captured-At"), time.Now()),
 	})
 	switch {
 	case errors.Is(err, repository.ErrAbaInexistente):
@@ -168,3 +169,26 @@ func chaveDesconhecida(q url.Values, conhecidas ...string) string {
 }
 
 func bytesLeitor(b []byte) io.Reader { return bytes.NewReader(b) }
+
+// Bounds for X-Captured-At. A phone clock can be wrong: a bad value never
+// rejects the capture, it only falls back to the arrival time.
+const (
+	toleranciaRelogio = 5 * time.Minute
+	idadeMaxCaptura   = 90 * 24 * time.Hour
+)
+
+// horarioCaptura reads X-Captured-At (RFC 3339, when the phone took the
+// capture, so an offline capture keeps its real time). Missing, invalid, in
+// the future or too old: nil, and the arrival time is used.
+func horarioCaptura(valor string, agora time.Time) *time.Time {
+	valor = strings.TrimSpace(valor)
+	if valor == "" {
+		return nil
+	}
+	t, err := time.Parse(time.RFC3339Nano, valor)
+	if err != nil || t.After(agora.Add(toleranciaRelogio)) || t.Before(agora.Add(-idadeMaxCaptura)) {
+		return nil
+	}
+	t = t.UTC()
+	return &t
+}

@@ -131,7 +131,13 @@ export async function enviarItem(item: ItemFila, op: OpcoesSync): Promise<Etique
     apiUrl("/api/v1/capturas"),
     {
       method: "POST",
-      headers: { "Content-Type": "application/json", "X-Idempotency-Key": item.requestId, ...cabecalhoAuth(op.token) },
+      headers: {
+        "Content-Type": "application/json",
+        "X-Idempotency-Key": item.requestId,
+        // event time: an offline capture keeps the time it was taken, not when it synced
+        "X-Captured-At": new Date(item.criadoEm).toISOString(),
+        ...cabecalhoAuth(op.token),
+      },
       body: JSON.stringify(montarPayload(r, { requestId: item.requestId, fotos, qrCodeUrl })),
     },
     "captura",

@@ -10,7 +10,7 @@ import (
 
 const (
 	corsMetodos    = "GET, POST, PUT, DELETE, OPTIONS"
-	corsCabecalhos = "Authorization, Content-Type, X-Idempotency-Key"
+	corsCabecalhos = "Authorization, Content-Type, X-Idempotency-Key, X-Captured-At"
 )
 
 // ParseOrigensCORS reads CORS_ALLOWED_ORIGINS: exact https origins (http only

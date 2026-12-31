@@ -136,6 +136,7 @@ func TestLerMigrations_OrdenaEIgnoraOutrosArquivos(t *testing.T) {
 	esperado := []string{
 		"001_create_capturas", "002_create_outbox_events", "003_create_audit_log",
 		"004_create_sheet_tabs", "005_create_google_sheet_config", "006_create_sheet_write_leases",
+		"007_add_capturas_captured_at",
 	}
 	if !slices.Equal(versoes, esperado) {
 		t.Errorf("versoes: %v", versoes)
@@ -497,4 +498,4 @@ func randUUID() string {
 }
 
 // totalMigrations is the number of files in migrations/ (001-006).
-const totalMigrations = 6
+const totalMigrations = 7

@@ -15,6 +15,7 @@ import (
 	"os"
 	"os/signal"
 	"strconv"
+	"sync"
 	"syscall"
 	"time"
 
@@ -26,6 +27,11 @@ import (
 )
 
 const conexoesWorker = 4
+
+// prazoPasso bounds one pass: a database call that never answers must not
+// freeze the loop. Events left unsettled go back to the queue (the drain is
+// idempotent: the 1st photo in column H prevents a duplicate row).
+const prazoPasso = 3 * time.Minute
 
 type configWorker struct {
 	app.Comum
@@ -125,9 +131,14 @@ func run(ctx context.Context, args []string, getenv func(string) string, stderr 
 	defer resolvedor.Fechar()
 	d := drain.Novo(repo, resolvedor, drain.Opcoes{Lote: c.Lote})
 
-	passo := func(ctx context.Context) {
+	passo := func(pai context.Context) {
+		ctx, cancel := context.WithTimeout(pai, prazoPasso)
+		defer cancel()
 		res, err := d.RodarAte(ctx, 0)
-		if err != nil && ctx.Err() == nil {
+		if errors.Is(ctx.Err(), context.DeadlineExceeded) && pai.Err() == nil {
+			slog.Warn("worker_passo_prazo", "prazo", prazoPasso.String())
+		}
+		if err != nil && pai.Err() == nil {
 			slog.Error("worker_passo", "erro", err)
 		}
 		if res.Total() > 0 {
@@ -140,9 +151,11 @@ func run(ctx context.Context, args []string, getenv func(string) string, stderr 
 		return nil
 	}
 	kick := make(chan struct{}, 1)
-	go ouvirKick(ctx, pool, kick)
+	var wg sync.WaitGroup
+	wg.Go(func() { ouvirKick(ctx, pool, kick) })
 	slog.Info("worker_no_ar", "modo_planilha", c.Modo, "intervalo", c.Intervalo.String(), "lote", c.Lote)
 	rodarLaco(ctx, c.Intervalo, kick, passo)
+	wg.Wait() // the LISTEN connection is back in the pool before pool.Close
 	slog.Info("worker_parou")
 	return nil
 }

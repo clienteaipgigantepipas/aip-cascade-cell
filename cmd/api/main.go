@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -196,7 +197,13 @@ func run(ctx context.Context, getenv func(string) string) error {
 		return err
 	}
 	defer fechar()
-	go limitador.RodarLimpeza(ctx, time.Minute)
+	// Every exit path (server error included) stops and joins the cleanup
+	// goroutine before the pool and the handler are closed.
+	ctx, parar := context.WithCancel(ctx)
+	var wg sync.WaitGroup
+	defer wg.Wait()
+	defer parar()
+	wg.Go(func() { limitador.RodarLimpeza(ctx, time.Minute) })
 
 	srv := &http.Server{
 		Addr: c.Host + ":" + c.Porta, Handler: handler,

@@ -1,0 +1,189 @@
+{
+  "descricao": "Casos que TODAS as implementacoes (Go, Pydantic, zod) devem aceitar. Cada caso = base + alterar (caminho com pontos) - remover. 'esperado' confere o valor normalizado; null = campo ausente.",
+  "allowed_blob_hosts": ["fotos.aipcell.test", "*.blob.upstash.io"],
+  "bases": {
+    "produto": {
+      "request_id": "3f1c9a52-7b4e-4c1d-9a8e-2b6f0d4e8a11",
+      "categoria": "fones",
+      "tipo": "PRODUTO",
+      "subcategoria": "Bluetooth",
+      "sku": "FON-BT-001",
+      "nome": "Fone Bluetooth TWS Pro",
+      "modelo": "iPhone 13 / Tela",
+      "locacao": "Prateleira A2 (Fones)",
+      "preco_centavos": 3990,
+      "quantidade": 5,
+      "estado": "NOVO",
+      "fotos": ["https://fotos.aipcell.test/captures/3f1c.jpg"]
+    },
+    "os": {
+      "request_id": "9b2d4e6f-1a3c-4e5f-8a7b-6c5d4e3f2a10",
+      "categoria": "assistencia_tecnica",
+      "tipo": "OS",
+      "sku": "OS-2026-0001",
+      "nome": "Troca de tela iPhone 11",
+      "locacao": "Bancada 1",
+      "preco_centavos": 25000,
+      "fotos": ["https://fotos.aipcell.test/captures/os-0001.jpg"],
+      "os": {
+        "servico": "TROCA_TELA",
+        "defeito": "Tela trincada,\ntouch falhando no canto",
+        "aparelho_modelo": "iPhone 11 (A2221)",
+        "cliente_nome": "José da Silva",
+        "cliente_telefone": "(11) 98765-4321",
+        "orcamento_centavos": 25000,
+        "prazo": "2027-01-05"
+      }
+    }
+  },
+  "casos": [
+    {
+      "nome": "OS sem valor do servico (so orcamento) e aceita",
+      "base": "os",
+      "remover": ["preco_centavos"],
+      "esperado": { "tipo": "OS" }
+    },
+    {
+      "nome": "pontuacao que o teclado do celular coloca sozinho (travessao, aspas curvas, n\u00ba)",
+      "base": "produto",
+      "alterar": {
+        "locacao": "Prateleira B1 (Fontes) \u2013 gaveta 2",
+        "modelo": "iPhone 13 \u2014 Tela",
+        "nome": "Fone \u2018Pro\u2019 \u201cTWS\u201d n\u00ba 2"
+      },
+      "esperado": {
+        "locacao": "Prateleira B1 (Fontes) \u2013 gaveta 2",
+        "modelo": "iPhone 13 \u2014 Tela",
+        "nome": "Fone \u2018Pro\u2019 \u201cTWS\u201d n\u00ba 2"
+      }
+    },
+    {
+      "nome": "produto basico com locacao e modelo reais",
+      "base": "produto",
+      "esperado": {
+        "locacao": "Prateleira A2 (Fones)",
+        "modelo": "iPhone 13 / Tela",
+        "tipo": "PRODUTO",
+        "preco_centavos": 3990
+      }
+    },
+    {
+      "nome": "espacos extras sao colapsados e request_id vira minusculo",
+      "base": "produto",
+      "alterar": {
+        "request_id": "3F1C9A52-7B4E-4C1D-9A8E-2B6F0D4E8A11",
+        "locacao": "  Prateleira   A2 (Fones)  ",
+        "nome": "\tFone   Bluetooth\u00a0 TWS  "
+      },
+      "esperado": {
+        "request_id": "3f1c9a52-7b4e-4c1d-9a8e-2b6f0d4e8a11",
+        "locacao": "Prateleira A2 (Fones)",
+        "nome": "Fone Bluetooth TWS"
+      }
+    },
+    {
+      "nome": "acentos decompostos (NFD) viram NFC",
+      "base": "produto",
+      "alterar": {
+        "categoria": "capas_protecao",
+        "subcategoria": "Pel\u0069\u0301cula 3D",
+        "nome": "Capa Protec\u0327a\u0303o Anti-impacto"
+      },
+      "esperado": {
+        "subcategoria": "Película 3D",
+        "nome": "Capa Proteção Anti-impacto"
+      }
+    },
+    {
+      "nome": "locacao e modelo com virgula, &, hifen, barra e ordinal",
+      "base": "produto",
+      "alterar": {
+        "categoria": "carregadores_fontes",
+        "subcategoria": "Turbo/PD",
+        "modelo": "Galaxy A54 (5G) - 128GB, Preto & Azul",
+        "locacao": "Bancada-1 / Gaveta 3º"
+      },
+      "esperado": {
+        "modelo": "Galaxy A54 (5G) - 128GB, Preto & Azul",
+        "locacao": "Bancada-1 / Gaveta 3º"
+      }
+    },
+    {
+      "nome": "tres fotos, host curinga e qr_code_url/target_url",
+      "base": "produto",
+      "alterar": {
+        "categoria": "carregadores_wireless",
+        "subcategoria": "MagSafe",
+        "fotos": [
+          "https://fotos.aipcell.test/captures/a.jpg",
+          "https://loja1.blob.upstash.io/captures/b.png",
+          "https://fotos.aipcell.test/captures/2026/c%C3%A7.jpg"
+        ],
+        "qr_code_url": "https://fotos.aipcell.test/captures/3f1c/qrcode.png",
+        "target_url": "https://loja.aipcell.test/item/FON-BT-001"
+      },
+      "esperado": {
+        "fotos.1": "https://loja1.blob.upstash.io/captures/b.png",
+        "qr_code_url": "https://fotos.aipcell.test/captures/3f1c/qrcode.png"
+      }
+    },
+    {
+      "nome": "opcionais vazios contam como ausentes",
+      "base": "produto",
+      "alterar": { "modelo": "", "subcategoria": "   ", "qr_code_url": "" },
+      "esperado": { "modelo": null, "subcategoria": null, "qr_code_url": null }
+    },
+    {
+      "nome": "opcionais removidos",
+      "base": "produto",
+      "remover": ["modelo", "subcategoria"],
+      "esperado": { "modelo": null, "subcategoria": null }
+    },
+    {
+      "nome": "preco zero (brinde) e estado SEMINOVO",
+      "base": "produto",
+      "alterar": { "categoria": "acessorios_gerais", "subcategoria": "Pop socket", "preco_centavos": 0, "estado": "SEMINOVO" },
+      "esperado": { "preco_centavos": 0, "estado": "SEMINOVO" }
+    },
+    {
+      "nome": "adaptador com subcategoria com hifen",
+      "base": "produto",
+      "alterar": { "categoria": "adaptadores", "subcategoria": "P2-USB-C", "modelo": "USB-C (macho) / P2 3,5mm" },
+      "esperado": { "subcategoria": "P2-USB-C" }
+    },
+    {
+      "nome": "OS completa com telefone formatado",
+      "base": "os",
+      "esperado": {
+        "tipo": "OS",
+        "os.cliente_telefone": "11987654321",
+        "os.aparelho_modelo": "iPhone 11 (A2221)",
+        "os.defeito": "Tela trincada,\ntouch falhando no canto",
+        "os.prazo": "2027-01-05",
+        "quantidade": null,
+        "estado": null
+      }
+    },
+    {
+      "nome": "OS minima com +55 e telefone fixo",
+      "base": "os",
+      "alterar": { "os.servico": "LIMPEZA_DESOXIDACAO", "os.cliente_telefone": "+55 21 3456-7890" },
+      "remover": ["os.orcamento_centavos", "os.prazo"],
+      "esperado": {
+        "os.cliente_telefone": "2134567890",
+        "os.orcamento_centavos": null,
+        "os.prazo": null
+      }
+    },
+    {
+      "nome": "OS com cliente acentuado e modelo com barra",
+      "base": "os",
+      "alterar": {
+        "os.servico": "CONECTOR_CARGA",
+        "os.cliente_nome": "  Maria  Conceição  ",
+        "os.aparelho_modelo": "Moto G60 / G60s"
+      },
+      "esperado": { "os.cliente_nome": "Maria Conceição", "os.aparelho_modelo": "Moto G60 / G60s" }
+    }
+  ]
+}

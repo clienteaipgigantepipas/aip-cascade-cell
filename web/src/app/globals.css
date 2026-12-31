@@ -1,0 +1,64 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: var(--fonte-geist), ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+
+  --color-tinta: #0f172a;
+  --color-marca-50: #ecfeff;
+  --color-marca-100: #cffafe;
+  --color-marca-200: #a5f3fc;
+  --color-marca-500: #06b6d4;
+  --color-marca-600: #0891b2;
+  --color-marca-700: #0e7490;
+  --color-marca-900: #164e63;
+  --color-acento: #f59e0b;
+}
+
+@layer base {
+  html {
+    -webkit-tap-highlight-color: transparent;
+    text-size-adjust: 100%;
+  }
+  body {
+    @apply bg-slate-100 text-slate-900 antialiased;
+  }
+  :focus-visible {
+    @apply outline-2 outline-offset-2 outline-marca-600;
+  }
+  input,
+  select,
+  textarea,
+  button {
+    font: inherit;
+  }
+}
+
+@utility alvo-toque {
+  min-height: 44px;
+  min-width: 44px;
+}
+
+@utility campo {
+  @apply block w-full min-h-11 rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-base text-slate-900 shadow-sm transition placeholder:text-slate-400 focus:border-marca-600 focus:ring-2 focus:ring-marca-200 focus:outline-none aria-[invalid=true]:border-rose-500 aria-[invalid=true]:ring-rose-100;
+}
+
+@utility rolar-sem-barra {
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+@media print {
+  body * {
+    visibility: hidden;
+  }
+  .area-impressao,
+  .area-impressao * {
+    visibility: visible;
+  }
+  .area-impressao {
+    position: absolute;
+    inset: 0;
+  }
+}

@@ -1,0 +1,23 @@
+# Contexto da raiz: as duas imagens so precisam de go.*, cmd, internal, migrations, contracts e qr-service/app.
+.git
+.gitignore
+**/node_modules
+web
+tmp
+.pgtest
+**/.venv
+**/__pycache__
+**/*.pyc
+**/.pytest_cache
+**/*.egg-info
+qr-service/tests
+**/*_test.go
+contracts/fixtures
+*.xlsx
+*.md
+.env
+.env.*
+**/.env
+**/.env.*
+*.exe
+coverage

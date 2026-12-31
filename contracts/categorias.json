@@ -1,0 +1,78 @@
+{
+  "versao": 1,
+  "categorias": [
+    {
+      "slug": "fones",
+      "aba": "Fones de Ouvido",
+      "tipo": "PRODUTO",
+      "ordem": 1,
+      "subcategorias": ["Com fio", "Bluetooth", "TWS", "Headset"]
+    },
+    {
+      "slug": "carregadores_fontes",
+      "aba": "Carregadores & Fontes",
+      "tipo": "PRODUTO",
+      "ordem": 2,
+      "subcategorias": ["Parede", "Veicular", "Turbo/PD", "Cabo USB-C", "Cabo Lightning"]
+    },
+    {
+      "slug": "carregadores_wireless",
+      "aba": "Carregadores Wireless",
+      "tipo": "PRODUTO",
+      "ordem": 3,
+      "subcategorias": ["Base de indução", "MagSafe", "Suporte wireless"]
+    },
+    {
+      "slug": "capas_protecao",
+      "aba": "Capas & Proteção",
+      "tipo": "PRODUTO",
+      "ordem": 4,
+      "subcategorias": ["Capa silicone", "Capa anti-impacto", "Película 3D", "Película hidrogel"]
+    },
+    {
+      "slug": "adaptadores",
+      "aba": "Adaptadores & Conectividade",
+      "tipo": "PRODUTO",
+      "ordem": 5,
+      "subcategorias": ["OTG", "P2-Lightning", "P2-USB-C", "Hub", "Leitor de cartão"]
+    },
+    {
+      "slug": "acessorios_gerais",
+      "aba": "Acessórios Gerais",
+      "tipo": "PRODUTO",
+      "ordem": 6,
+      "subcategorias": ["Power bank", "Suporte veicular", "Ring light", "Pop socket"]
+    },
+    {
+      "slug": "assistencia_tecnica",
+      "aba": "Assistência Técnica (OS Básica)",
+      "tipo": "OS",
+      "ordem": 7,
+      "subcategorias": []
+    }
+  ],
+  "servicos_os": [
+    { "codigo": "TROCA_TELA", "nome": "Troca de tela" },
+    { "codigo": "TROCA_BATERIA", "nome": "Troca de bateria" },
+    { "codigo": "CONECTOR_CARGA", "nome": "Conector de carga" },
+    { "codigo": "LIMPEZA_DESOXIDACAO", "nome": "Limpeza / desoxidação" },
+    { "codigo": "ORCAMENTO", "nome": "Orçamento rápido" }
+  ],
+  "estados_produto": ["NOVO", "SEMINOVO", "USADO"],
+  "prefixo_blob": "/captures/",
+  "limites": {
+    "sku_max": 40,
+    "nome_min": 2,
+    "nome_max": 120,
+    "modelo_max": 80,
+    "locacao_max": 60,
+    "defeito_min": 3,
+    "defeito_max": 500,
+    "url_max": 512,
+    "fotos_min": 1,
+    "fotos_max": 3,
+    "quantidade_min": 1,
+    "quantidade_max": 9999,
+    "centavos_max": 10000000
+  }
+}

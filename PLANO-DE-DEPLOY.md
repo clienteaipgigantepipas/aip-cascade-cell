@@ -70,21 +70,21 @@
 1. Criar o projeto (sem plugin de Postgres: o banco é o Neon).
 2. Serviço **`captura`** (raiz do repo, `Dockerfile`):
 
-| Variável | Valor |
-|---|---|
-| `DATABASE_URL` | string **direta** do Neon (`...neon.tech/aipcell?sslmode=require`) |
-| `JWT_SECRET` | aleatório, ≥ 32 bytes (**o mesmo** no qr-service e na Vercel) |
-| `CRON_SECRET` | aleatório, ≥ 32 bytes |
-| `SPREADSHEET_MODE` | `google` |
-| `GOOGLE_SPREADSHEET_ID` | ID do passo 3.2 (só na 1ª subida; depois o banco manda) |
-| `GOOGLE_SA_JSON_B64` | base64 do passo 3.2 (só na 1ª subida; fica cifrado no banco) |
-| `ALLOWED_BLOB_HOSTS` | `*.blob.upstash.io` |
-| `CORS_ALLOWED_ORIGINS` | `https://<seu-app>.vercel.app` (e o domínio próprio, se tiver) |
-| `TRUSTED_PROXIES` | faixa do proxy do Railway (conferir na doc do Railway) |
-| `API_HOST` | `0.0.0.0` |
-| `DEV_MODE` | `false` (desliga o token de dev, o presign e o upload local) |
-| `RATE_LIMIT_PER_MINUTE` | `600` |
-| `WORKER_POLL_INTERVAL` / `WORKER_BATCH` | `2s` / `10` |
+| Variável                                | Valor                                                              |
+| --------------------------------------- | ------------------------------------------------------------------ |
+| `DATABASE_URL`                          | string **direta** do Neon (`...neon.tech/aipcell?sslmode=require`) |
+| `JWT_SECRET`                            | aleatório, ≥ 32 bytes (**o mesmo** no qr-service e na Vercel)      |
+| `CRON_SECRET`                           | aleatório, ≥ 32 bytes                                              |
+| `SPREADSHEET_MODE`                      | `google`                                                           |
+| `GOOGLE_SPREADSHEET_ID`                 | ID do passo 3.2 (só na 1ª subida; depois o banco manda)            |
+| `GOOGLE_SA_JSON_B64`                    | base64 do passo 3.2 (só na 1ª subida; fica cifrado no banco)       |
+| `ALLOWED_BLOB_HOSTS`                    | `*.blob.upstash.io`                                                |
+| `CORS_ALLOWED_ORIGINS`                  | `https://<seu-app>.vercel.app` (e o domínio próprio, se tiver)     |
+| `TRUSTED_PROXIES`                       | faixa do proxy do Railway (conferir na doc do Railway)             |
+| `API_HOST`                              | `0.0.0.0`                                                          |
+| `DEV_MODE`                              | `false` (desliga o token de dev, o presign e o upload local)       |
+| `RATE_LIMIT_PER_MINUTE`                 | `600`                                                              |
+| `WORKER_POLL_INTERVAL` / `WORKER_BATCH` | `2s` / `10`                                                        |
 
 3. Serviço **`qr-service`**: Root Directory = **raiz do repo**, variável `RAILWAY_DOCKERFILE_PATH=qr-service/Dockerfile` (a imagem precisa de `contracts/`). Variáveis: `JWT_SECRET` (o mesmo), `CORS_ALLOWED_ORIGINS` (o mesmo), `ALLOWED_BLOB_HOSTS=*.blob.upstash.io`, `QR_RATE_LIMIT_PER_MINUTE=120`.
 4. Gerar um **domínio público** para cada serviço (`captura-xxx.up.railway.app`, `qr-xxx.up.railway.app`).
@@ -95,14 +95,14 @@
 1. Importar o repo com **Root Directory = `web`**. Framework: Next.js. Deixe ligado **"Include files outside the Root Directory"** (o PWA importa `../contracts/categorias.json`).
 2. Variáveis:
 
-| Variável | Valor |
-|---|---|
-| `API_PROXY_TARGET` | `https://captura-xxx.up.railway.app` |
-| `QR_PROXY_TARGET` | `https://qr-xxx.up.railway.app` |
-| `JWT_SECRET` | o mesmo do Railway (a rota `/api/upload` valida o token) |
-| `UPSTASH_BLOB_TOKEN` | do passo 3.1 |
-| `NEXT_PUBLIC_STORE_NAME` | nome da loja |
-| `NEXT_PUBLIC_UPLOAD_PROVIDER` | `upstash` (ou vazio: em produção já é upstash) |
+| Variável                      | Valor                                                    |
+| ----------------------------- | -------------------------------------------------------- |
+| `API_PROXY_TARGET`            | `https://captura-xxx.up.railway.app`                     |
+| `QR_PROXY_TARGET`             | `https://qr-xxx.up.railway.app`                          |
+| `JWT_SECRET`                  | o mesmo do Railway (a rota `/api/upload` valida o token) |
+| `UPSTASH_BLOB_TOKEN`          | do passo 3.1                                             |
+| `NEXT_PUBLIC_STORE_NAME`      | nome da loja                                             |
+| `NEXT_PUBLIC_UPLOAD_PROVIDER` | `upstash` (ou vazio: em produção já é upstash)           |
 
 3. Deploy. Depois, voltar ao Railway e acertar `CORS_ALLOWED_ORIGINS` com a URL final da Vercel.
 4. Opcional: domínio próprio. Somar o domínio ao CORS.

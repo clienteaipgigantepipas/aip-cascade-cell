@@ -12,7 +12,6 @@ tmp
 **/*.egg-info
 qr-service/tests
 **/*_test.go
-contracts/fixtures
 *.xlsx
 *.md
 .env
